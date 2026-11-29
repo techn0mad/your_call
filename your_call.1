@@ -1,0 +1,208 @@
+.TH YOUR_CALL 1
+.SH NAME
+your_call \- rank amateur-radio callsigns by CW and voice characteristics
+.SH SYNOPSIS
+.nf
+\fByour_call.py\fR [\fB\-h\fR] [\fB\-p\fR \fIPREFIX\fR]... [\fB\-r\fR \fIMETRIC\fR] [\fB\-n\fR \fICOUNT\fR]
+             [\fB\-\-detail\fR \fICALLSIGN\fR] \fIFILE\fR
+.fi
+.SH DESCRIPTION
+your_call reads candidate callsigns from \fIFILE\fR, ranks them by one
+\fIMETRIC\fR, and writes a table to standard output.
+It does not check callsign availability, eligibility or compliance with
+licensing rules.
+.PP
+The default metric is the original weighted heuristic.
+The other metrics are reported separately and are not combined into an
+overall score.
+.SH INPUT
+\fIFILE\fR is UTF-8 text with one callsign per line.
+Surrounding whitespace and blank lines are ignored.
+Letters are converted to uppercase.
+.PP
+A callsign contains only A-Z and 0-9.
+Its prefix runs through its last digit and must contain a letter.
+Its suffix is the remaining letters, and must not be empty:
+.PP
+.RS 4
+.nf
+Callsign    Prefix    Suffix
+VE7HTE      VE7       HTE
+2E0ABC      2E0       ABC
+3DA0RS      3DA0      RS
+.fi
+.RE
+.PP
+Portable indicators such as /P are not supported.
+Invalid lines are skipped, with a warning and line number on standard error.
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show a usage summary and exit.
+.TP
+\fB\-p\fR \fIPREFIX\fR, \fB\-\-prefix\fR \fIPREFIX\fR
+Include only callsigns whose whole prefix equals \fIPREFIX\fR, ignoring case.
+May be repeated to include several prefixes.
+\fIPREFIX\fR must contain a letter and end in a digit.
+By default, include all prefixes.
+.TP
+\fB\-r\fR \fIMETRIC\fR, \fB\-\-rank\-by\fR \fIMETRIC\fR
+Rank by \fIMETRIC\fR (see METRICS).
+Default: heuristic.
+.TP
+\fB\-n\fR \fICOUNT\fR, \fB\-\-number\fR \fICOUNT\fR
+Show at most \fICOUNT\fR results.
+\fICOUNT\fR must be a positive integer.
+Default: 25.
+.TP
+\fB\-\-detail\fR \fICALLSIGN\fR
+After the table, show the heuristic components and all other metrics for
+\fICALLSIGN\fR, ignoring case.
+It must be among the selected candidates, but need not be among the
+\fICOUNT\fR results shown.
+.SH METRICS
+Distance metrics use the sequence p+s, where p is the last character of the
+prefix and s is the suffix.
+For VE7HTE, the sequence is 7HTE.
+Higher values rank first:
+.TP
+\fBcw\-adjacent\fR, \fBvoice\-adjacent\fR
+Mean distance between neighbouring characters, including p to s.
+.TP
+\fBcw\-minimum\fR, \fBvoice\-minimum\fR
+Smallest distance between any two character positions.
+.TP
+\fBcw\-mean\fR, \fBvoice\-mean\fR
+Mean distance over all pairs of character positions.
+.PP
+Efficiency metrics use the full callsign.
+Lower values rank first:
+.TP
+\fBcw\-time\fR
+Morse duration in dot units, with three units between characters and no gap
+after the last character.
+.TP
+\fBsyllables\fR
+Number of syllables when spoken using NATO words for letters and ordinary
+English words for digits.
+.PP
+Ties in these metrics are broken alphabetically by callsign.
+.TP
+\fBheuristic\fR
+The original weighted score, from 0 to 100; higher values rank first.
+It retains its original formulas, weights, suffix-only CW time and syllable
+counts, and tie-breaking rules.
+Scores are relative to the candidates remaining after prefix selection.
+.PP
+Except for heuristic, a callsign's metric values do not depend on the other
+candidates.
+.SH DISTANCE MODELS
+.TP
+.B CW
+A dot is 1 on unit, a dash is 3 on units, and the gap between elements is 1
+off unit.
+Waveforms are aligned at their start.
+The shorter one is padded with off units, and distance is the number of units
+that differ.
+For example, d(E,I)=1 and d(E,T)=2.
+Gaps between characters count towards cw-time, but not character distance.
+.TP
+.B Voice
+Distance is PanPhon's weighted feature edit distance between curated IPA
+transcriptions of the spoken words, without length normalization.
+Values come from a precomputed table; PanPhon is not needed at run time.
+.PP
+Both models cover A-Z and 0-9.
+Distances are symmetric and are zero between identical characters.
+CW and voice distances use different scales and must not be compared with
+each other.
+.SH OUTPUT
+With heuristic, the table has the original columns.
+With any other metric, it shows rank, callsign, all six distance metrics,
+cw-time and syllables.
+The metric used for ranking is identified above the table.
+.PP
+Results go to standard output; warnings and errors go to standard error.
+.SH EXIT STATUS
+.TP
+.B 0
+Success, even if some invalid lines were skipped.
+.TP
+.B 1
+No candidates were selected, or the \fB\-\-detail\fR callsign was not found.
+.TP
+.B 2
+Invalid command-line usage, or \fIFILE\fR could not be read or decoded.
+.SH EXAMPLES
+Rank all candidates using the original heuristic:
+.PP
+.RS 4
+.nf
+python3 your_call.py calls.txt
+.fi
+.RE
+.PP
+Rank two prefixes by adjacent CW distance:
+.PP
+.RS 4
+.nf
+python3 your_call.py \-p VE7 \-p VA7 \-r cw\-adjacent calls.txt
+.fi
+.RE
+.PP
+Show the ten shortest M0 calls on CW:
+.PP
+.RS 4
+.nf
+python3 your_call.py \-p M0 \-r cw\-time \-n 10 calls.txt
+.fi
+.RE
+.PP
+Show all metrics for one callsign:
+.PP
+.RS 4
+.nf
+python3 your_call.py \-p 2E0 \-\-detail 2E0ABC calls.txt
+.fi
+.RE
+.SH LIMITATIONS
+Distances describe diversity within a callsign.
+They do not measure the probability of confusing it with another callsign,
+and a larger distance does not necessarily make it easier to copy.
+.PP
+CW distance is sensitive to alignment and differences in character length.
+It does not model timing or character-boundary errors.
+.PP
+Voice distance is only a proxy for intelligibility.
+It does not model accents, noise or radio audio, and is affected by word
+length.
+.PP
+A repeated character anywhere in p+s makes both minimum distances zero.
+Adding characters can never increase a minimum distance, so take care when
+comparing suffixes of different lengths.
+.PP
+Distance metrics use only the last prefix character.
+VE7ABC and VA7ABC therefore have identical distances, but may differ in
+cw-time and syllables.
+.SH OPEN QUESTIONS
+.IP 1. 4
+Input: should the file contain full callsigns, as it does now?
+This draft assumes so.
+If \fB\-\-prefix\fR VE7 is meant to be combined with a list of suffixes such
+as HTE, that is a different input mode and should be specified now.
+.IP 2. 4
+Efficiency: should it cover the full callsign?
+This draft uses the full callsign for the new metrics because suffix-only
+values cannot distinguish different prefixes.
+The heuristic still uses only the suffix.
+.IP 3. 4
+Digits: should they use ordinary English ("nine") or radiotelephony forms
+("niner")?
+This draft uses ordinary English.
+The choice affects both syllable counts and voice distances.
+.IP 4. 4
+Distance formulas: should both be treated as version 1?
+They are specific enough to test, but evaluation may justify changing them.
+If so, the man page and tests should be updated together.
+The voice formula needs the closest look because longer words can increase
+the distance.
